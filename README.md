@@ -177,6 +177,19 @@ A JVM crash leaves an `hs_err_pid*.log` file in `server-files`. That file contai
 
 Long freezes show up in `server-data/gc.log` as `Pause Full` lines. The text in parentheses names what triggered each one.
 
+## Bundled software
+
+The image contains these components. The game itself is not in the image, because the server downloads it from Steam on first start.
+
+| Component | License | Source |
+|---|---|---|
+| The scripts in this repository | GPL-3.0 | This repository |
+| [FEX-Emu](https://github.com/FEX-Emu/FEX) | MIT | Its Ubuntu package, whose copyright file is at `/usr/share/doc/fex-emu-armv8.2/copyright` |
+| [rcon-cli](https://github.com/gorcon/rcon-cli) 0.10.3 | MIT | Built from its source archive |
+| [DepotDownloader](https://github.com/SteamRE/DepotDownloader) 3.4.0 | GPL-2.0 | Its release archive, with the license at `/depotdownloader/LICENSE` |
+| Ubuntu 24.04 ARM64 packages | Per package | Each package's copyright file is under `/usr/share/doc` |
+| Ubuntu 24.04 x86-64 root filesystem for FEX | Per package | Each package's copyright file is under `/root/.local/share/fex-emu/RootFS/Ubuntu_24_04/usr/share/doc` |
+
 ## Credits
 
 The container scripts come from [indifferentbroccoli/projectzomboid-server-docker](https://github.com/indifferentbroccoli/projectzomboid-server-docker). The ARM64 launch path, the JVM profiles and the health check come from [vikychoi's ARM64 work](https://github.com/indifferentbroccoli/projectzomboid-server-docker/pull/58) on that project. This repository was modified from that work in December 2026. It replaces Box64 with FEX-Emu, removes the x86-64 and Box64 paths, and adds the JVM settings, the tools and the measurements.
