@@ -40,7 +40,7 @@ ARM64 remains experimental until real-ARM64 integration testing has passed repea
 
 `fex/Dockerfile` builds an ARM64 image that runs the game's x86-64 JVM through [FEX-Emu](https://fex-emu.com) in place of Box64. It uses the same scripts, environment variables and volumes as the Box64 image, so a server can move between the two without converting anything.
 
-`docker-compose.fex.yml` builds the FEX image. `docker-compose.yml` is unchanged and still builds the Box64 image on ARM64.
+`docker-compose.fex.yml` builds the FEX image. `docker-compose.yml` builds the Box64 image on ARM64 and the native image on x86-64.
 
 ```bash
 cp .env.example .env
@@ -80,8 +80,8 @@ In play the difference was larger than the boot times suggest. With one player d
 | Setting | Why |
 |---|---|
 | `-XX:+UseParallelGC` | The `compatibility` profile selects the Serial collector, which cleans the whole heap on one thread. Parallel does the same work on every core. |
-| `-XX:ReservedCodeCacheSize=512m` | The profile turns tiered compilation off, and Java then reserves only 48 MB for compiled code. Each time the server crossed that store's threshold, Java ran a full collection. |
-| `-XX:MetaspaceSize=512m` | Stops the full collections that the class-metadata threshold triggered during startup. |
+| `-XX:ReservedCodeCacheSize=512m` | The profile turns tiered compilation off, and Java then reserves only 48 MB for compiled code. Each time the server crosses that store's threshold, Java runs a full collection. |
+| `-XX:MetaspaceSize=512m` | Stops the full collections that the class-metadata threshold otherwise triggers during startup. |
 | `-Xlog:gc:file=/project-zomboid-config/gc.log` | Records every collection with its cause and pause length in `server-data/gc.log`. |
 
 The server stops completely during a collection, so players see each pause as a freeze. These are the pauses during drives of about eight minutes.
@@ -92,7 +92,7 @@ The server stops completely during a collection, so players see each pause as a 
 | Parallel with the 48 MB code store | 1 in one drive | 2.7 s |
 | Parallel with the settings above | 0 in two drives | 0.36 s |
 
-The Serial figures are the collector thread's CPU time read from thread dumps, because collection logging was not on yet. The other two rows come from `gc.log`, where both full collections name `CodeCache GC Threshold` as their cause.
+The Serial figures are the collector thread's CPU time read from thread dumps, because collection logging was off for those runs. The other two rows come from `gc.log`, where both full collections name `CodeCache GC Threshold` as their cause.
 
 ### Tested and rejected
 
@@ -106,7 +106,7 @@ The Serial figures are the collector thread's CPU time read from thread dumps, b
 
 ### Warm-up after a restart
 
-Compiled code is not kept between runs. For the first minutes of play after every start, the JIT compiler uses 25 to 50 percent of a core and chunk loading is slower. Restarting less often is the only remedy found, which is why `tools/mod_update_check.py` restarts the server only when a mod is really out of date.
+Compiled code is not kept between runs. For the first minutes of play after every start, the JIT compiler uses 25 to 50 percent of a core and chunk loading is slower. The only remedy is to restart less often, which is why `tools/mod_update_check.py` restarts the server only when a mod is out of date.
 
 ### What is pinned
 
