@@ -96,7 +96,6 @@ COPY --from=depotdownloader /out/depotdownloader /depotdownloader
 ENV HOME=/home/steam \
     CONFIG_DIR=/project-zomboid-config \
     ADMIN_USERNAME=admin \
-    ADMIN_PASSWORD=admin \
     DEFAULT_PORT=16261 \
     UDP_PORT=16262 \
     RCON_PORT=27015 \

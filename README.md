@@ -23,7 +23,7 @@ cd zomboid-server-arm64
 cp .env.example .env
 ```
 
-Edit `.env` before the first start. Change `RCON_PASSWORD`, `ADMIN_USERNAME` and `ADMIN_PASSWORD`, and set `PUID` and `PGID` to the user that should own the server's files.
+Edit `.env` before the first start. Change `RCON_PASSWORD` and `ADMIN_PASSWORD`, because the server refuses to start with the placeholders. Set `PUID` and `PGID` to the user that should own the server's files.
 
 ```bash
 docker compose up -d --build
@@ -47,7 +47,7 @@ All settings live in `.env`.
 | Variable | In `.env.example` | Purpose |
 |---|---|---|
 | `PUID`, `PGID` | `1000` | User and group that own `server-files` and `server-data`. |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | `CHANGEME` | The server's admin account. |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | `admin`, `CHANGEME` | The server's admin account. |
 | `RCON_PASSWORD` | `CHANGEME` | Password for the server console. |
 | `RCON_PORT` | `27015` | Console port inside the container. |
 | `SERVER_NAME` | `pzserver` | Names the world and its config files. |

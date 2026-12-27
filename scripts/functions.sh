@@ -166,10 +166,22 @@ set_ini_value() {
 }
 
 # Check if the admin password has been changed.
-check_admin_password() {
-    if [ -z "${ADMIN_PASSWORD:-}" ] || [ "${ADMIN_PASSWORD}" = "admin" ] || [ "${ADMIN_PASSWORD}" = "CHANGEME" ]; then
-        LogWarn "ADMIN_PASSWORD is not set or is insecure. Please set this in the environment variables."
-    fi
+# Both passwords give control of the server, and their placeholder values are
+# printed in this repository, so the server must not start with them.
+check_passwords() {
+    local name
+    local failed=0
+
+    for name in ADMIN_PASSWORD RCON_PASSWORD; do
+        case "${!name:-}" in
+            ""|admin|CHANGEME)
+                LogError "${name} is unset or still a placeholder. Set it in .env."
+                failed=1
+                ;;
+        esac
+    done
+
+    return "$failed"
 }
 
 json_array_from_csv() {

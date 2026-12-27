@@ -6,6 +6,7 @@ set -Eeuo pipefail
 source "/home/steam/server/functions.sh"
 
 validate_image_architecture
+check_passwords
 
 LogAction "Set file permissions"
 
@@ -59,8 +60,6 @@ term_handler() {
 
 trap 'term_handler TERM' SIGTERM
 trap 'term_handler INT' SIGINT
-
-check_admin_password
 
 # A separate session gives the launcher and all of its descendants a process
 # group that can be targeted without also terminating this supervisor.
