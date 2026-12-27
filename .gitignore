@@ -3,3 +3,4 @@ projectzomboid/
 .env
 server-data/
 server-files/
+mod-update-check.state.json

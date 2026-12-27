@@ -1,0 +1,10 @@
+[Unit]
+Description=Restart the Project Zomboid server when a Workshop mod is outdated and nobody is online
+After=docker.service
+
+[Service]
+Type=oneshot
+# The restart must use the same Compose file the server was started with.
+Environment=PZ_COMPOSE_FILE=docker-compose.fex.yml
+# Replace the path with this checkout's location.
+ExecStart=/usr/bin/python3 -I /opt/projectzomboid-server-docker/tools/mod_update_check.py
