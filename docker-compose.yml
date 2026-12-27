@@ -1,7 +1,9 @@
 ---
 services:
   projectzomboid:
-    image: pz-server-fex:local
+    # Compose pulls this image, and builds it from this directory instead when
+    # started with --build.
+    image: ghcr.io/ohgree/zomboid-server-arm64:latest
     build:
       context: .
     restart: unless-stopped

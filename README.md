@@ -26,19 +26,13 @@ cp .env.example .env
 Edit `.env` before the first start. Change `RCON_PASSWORD` and `ADMIN_PASSWORD`, because the server refuses to start with the placeholders. Set `PUID` and `PGID` to the user that should own the server's files.
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 docker compose logs -f
 ```
 
-To skip the build, pull the prebuilt image under the name that `docker-compose.yml` uses and start without `--build`.
+That pulls the prebuilt image. `docker compose up -d --build` builds it from source instead.
 
-```bash
-docker pull ghcr.io/ohgree/zomboid-server-arm64:latest
-docker tag ghcr.io/ohgree/zomboid-server-arm64:latest pz-server-fex:local
-docker compose up -d
-```
-
-Each image is also tagged with the FEX version it contains, such as `fex-2612.1`, and each release with its version, such as `1.0.0`.
+`docker-compose.yml` uses the `latest` image. Each image is also tagged with the FEX version it contains, such as `fex-2612.1`, and each release with its version, such as `1.0.0`, so set one of those in `docker-compose.yml` to stay on a fixed image.
 
 The first start downloads the game into `server-files`. The server is ready when the log prints `SERVER STARTED`.
 
