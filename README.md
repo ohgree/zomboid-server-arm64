@@ -16,6 +16,9 @@ Eat lag for breakfast
 
 # Project Zomboid Server Docker (B42 Unstable Supported)
 
+> [!NOTE]
+> This fork adds a second ARM64 image that runs the game through FEX-Emu, with JVM settings measured on it. It builds on [the ARM64 work in pull request 58](https://github.com/indifferentbroccoli/projectzomboid-server-docker/pull/58) of [indifferentbroccoli/projectzomboid-server-docker](https://github.com/indifferentbroccoli/projectzomboid-server-docker). See [ARM64 with FEX-Emu](#arm64-with-fex-emu).
+
 > [!IMPORTANT]
 > Linux ARM64 support is experimental. Project Zomboid itself is **not ARM64-native**: the ARM64 image uses native ARM64 container utilities and runs only the downloaded x86-64 game JVM/server through Box64.
 
@@ -32,6 +35,96 @@ Eat lag for breakfast
 The ARM64 image does not use full-container x86 emulation. DepotDownloader and rcon-cli execute natively, while `start-box64.sh` reads the installed `ProjectZomboid64.json` and passes its classpath, main class, JVM arguments, and normal server arguments to the downloaded x86-64 Java executable through Box64. It does not register `binfmt_misc`, need host binfmt support, or require `privileged: true`.
 
 ARM64 remains experimental until real-ARM64 integration testing has passed repeatedly across supported Project Zomboid branches and representative ARM64 machines. Promotion requires the `compatibility` profile to provide reliable player joins, RCON readiness, save/quit, restart persistence, and no recurring Box64/JVM crashes.
+
+## ARM64 with FEX-Emu
+
+`fex/Dockerfile` builds an ARM64 image that runs the game's x86-64 JVM through [FEX-Emu](https://fex-emu.com) in place of Box64. It uses the same scripts, environment variables and volumes as the Box64 image, so a server can move between the two without converting anything.
+
+`docker-compose.fex.yml` builds the FEX image. `docker-compose.yml` is unchanged and still builds the Box64 image on ARM64.
+
+```bash
+cp .env.example .env
+docker compose -f docker-compose.fex.yml up -d --build
+```
+
+Change `RCON_PASSWORD`, `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` before the first start. Both Compose files use the same container name and folders, so stop one before starting the other.
+
+### Test machine
+
+Every number below comes from one machine.
+
+| | |
+|---|---|
+| Host | Oracle Cloud Ampere A1, Neoverse-N1, 4 cores, 24 GB |
+| Host OS | Ubuntu 24.04, kernel 6.17 |
+| Game | Project Zomboid 42.23 with 151 Workshop items |
+| Java | The JVM bundled with the game, Azul Zulu 25.0.5 |
+| FEX | 2612.1 |
+
+### Boot time and stability
+
+Boot time runs from container start to `SERVER STARTED` on an existing world.
+
+| Emulator | Boot time | Result |
+|---|---:|---|
+| Box64 0.4.3, the commit pinned in `Dockerfile` | not comparable | 4 of 10 boots crashed or hung |
+| Box64 0.4.5 | 285 to 294 s | 14 of 14 clean |
+| FEX 2612.1 | 175 to 196 s | 21 of 21 clean |
+
+In play the difference was larger than the boot times suggest. With one player driving through new terrain, chunk loading stalled for up to a minute on Box64 and for under a second on FEX. That is a player's observation, not a measurement.
+
+### JVM settings
+
+`.env.example` carries these in `ARM64_VM_ARGS`, with the reason beside each.
+
+| Setting | Why |
+|---|---|
+| `-XX:+UseParallelGC` | The `compatibility` profile selects the Serial collector, which cleans the whole heap on one thread. Parallel does the same work on every core. |
+| `-XX:ReservedCodeCacheSize=512m` | The profile turns tiered compilation off, and Java then reserves only 48 MB for compiled code. Each time the server crossed that store's threshold, Java ran a full collection. |
+| `-XX:MetaspaceSize=512m` | Stops the full collections that the class-metadata threshold triggered during startup. |
+| `-Xlog:gc:file=/project-zomboid-config/gc.log` | Records every collection with its cause and pause length in `server-data/gc.log`. |
+
+The server stops completely during a collection, so players see each pause as a freeze. These are the pauses during drives of about eight minutes.
+
+| Settings | Full collections | Longest pause |
+|---|---:|---:|
+| Serial with the 48 MB code store, the profile's defaults | 4 in two drives | 5.5 s |
+| Parallel with the 48 MB code store | 1 in one drive | 2.7 s |
+| Parallel with the settings above | 0 in two drives | 0.36 s |
+
+The Serial figures are the collector thread's CPU time read from thread dumps, because collection logging was not on yet. The other two rows come from `gc.log`, where both full collections name `CodeCache GC Threshold` as their cause.
+
+### Tested and rejected
+
+| Change | Result |
+|---|---|
+| FEX with TSO emulation off | 9 percent faster boot. It removes the x86 memory-ordering guarantee that a multi-threaded JVM relies on, so it is not safe for a save. |
+| FEX with multiblock off | 48 percent slower boot. |
+| `ARM64_JVM_PROFILE=default`, which turns tiered compilation on | Slower boot, and 1 of 5 boots crashed. |
+| G1 collector | 196 s boot against 177 s for Parallel. |
+| Larger FEX lookup caches | No measurable change in play. |
+
+### Warm-up after a restart
+
+Compiled code is not kept between runs. For the first minutes of play after every start, the JIT compiler uses 25 to 50 percent of a core and chunk loading is slower. Restarting less often is the only remedy found, which is why `tools/mod_update_check.py` restarts the server only when a mod is really out of date.
+
+### What is pinned
+
+| Input | State |
+|---|---|
+| Ubuntu base image | Pinned by digest in `fex/Dockerfile`. |
+| rcon-cli and DepotDownloader | Pinned by version and checksum, as in the Box64 image. |
+| FEX | Not pinned. Its package source deletes each release about a day after the next one is published, so the build installs the newest. The build log prints the installed version, and `FEX_PACKAGE_VERSION` forces an exact one while it exists. |
+| FEX root filesystem | Not pinned. `FEXRootFSFetcher` downloads the current Ubuntu 24.04 image. |
+| Game and mods | Not pinned. The server downloads the current versions when it starts. |
+
+### Tools
+
+| File | Purpose |
+|---|---|
+| `tools/mod_update_check.py` | Restarts the server when a Workshop mod it uses is behind Steam's version and nobody is online. `tools/systemd` holds an example unit and timer. |
+| `tools/thread_sampler.sh` | Makes the JVM print thread dumps to the container log while players are online. |
+| `tools/thread_cpu.py` | Turns those dumps into CPU use per thread, which shows whether time goes to the main loop, chunk loading, the JIT compiler or the collector. |
 
 ## Server requirements
 
