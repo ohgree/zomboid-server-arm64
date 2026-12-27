@@ -4,7 +4,7 @@ A Project Zomboid dedicated server in Docker for ARM64 hosts, such as Ampere clo
 
 The game ships for x86-64 only. This image keeps the container native ARM64 and uses [FEX-Emu](https://fex-emu.com) to run one thing, the JVM bundled with the game. It also carries JVM settings that remove multi-second freezes found under emulation, with the measurements behind each one.
 
-It is a variant of [indifferentbroccoli/projectzomboid-server-docker](https://github.com/indifferentbroccoli/projectzomboid-server-docker) and of the ARM64 work built on it. See [Credits](#credits).
+It is modified from other people's work. See [Credits](#credits).
 
 ## Requirements
 
@@ -12,7 +12,7 @@ It is a variant of [indifferentbroccoli/projectzomboid-server-docker](https://gi
 |---|---|
 | Host | `linux/arm64` with Docker and Docker Compose |
 | CPU | ARMv8.2 or newer, because the image installs FEX's `fex-emu-armv8.2` package |
-| Memory | `.env.example` gives the JVM a 10 GB heap. Lower `MEMORY_XMX_GB` and `MEMORY_XMS_GB` on a smaller host. |
+| Memory | Enough for the JVM heap, which is 10 GB in `.env.example` |
 | Network | UDP ports 16261 and 16262 reachable by players |
 
 ## Quick start
@@ -54,7 +54,7 @@ All settings live in `.env`.
 | `DEFAULT_PORT`, `UDP_PORT` | `16261`, `16262` | Game ports. Change the port mapping in `docker-compose.yml` to match. |
 | `MAX_PLAYERS` | `32` | Player limit. |
 | `MEMORY_XMX_GB`, `MEMORY_XMS_GB` | `10`, `10` | Maximum and initial JVM heap in GB. |
-| `ARM64_JVM_PROFILE` | `compatibility` | A preset of JVM options, described below. |
+| `ARM64_JVM_PROFILE` | `compatibility` | A preset of JVM options. |
 | `ARM64_VM_ARGS` | See [JVM settings](#jvm-settings) | Extra JVM options, separated by commas. |
 | `VM_ARGS` | empty | More JVM options, separated by commas. |
 | `UPDATE_ON_START` | `true` | Updates the game from Steam on every start. `false` skips the update when the game is already installed. |
@@ -65,8 +65,6 @@ All settings live in `.env`.
 Heap sizes go in the memory variables. The image rejects `-Xmx` and `-Xms` in `VM_ARGS` and `ARM64_VM_ARGS`.
 
 The image writes these options into the game's `ProjectZomboid64.json` on every start, so they survive game updates.
-
-`ARM64_JVM_PROFILE` accepts four values.
 
 | Profile | JVM options |
 |---|---|
@@ -85,7 +83,7 @@ A collector named in `ARM64_VM_ARGS` replaces the profile's collector and leaves
 | `server-data/Server/<SERVER_NAME>.ini` | Server options, including the mod list and the join password |
 | `server-data/Server/<SERVER_NAME>_SandboxVars.lua` | Sandbox settings |
 | `server-data/Saves/Multiplayer/<SERVER_NAME>/` | The world |
-| `server-data/gc.log` | Every JVM collection since the last start, with its cause and pause length |
+| `server-data/gc.log` | The JVM's collection log, replaced on each start |
 
 Edit the config files while the server is stopped.
 
@@ -98,7 +96,7 @@ Edit the config files while the server is stopped.
 | `-XX:+UseParallelGC` | The `compatibility` profile selects the Serial collector, which cleans the whole heap on one thread. Parallel does the same work on every core. |
 | `-XX:ReservedCodeCacheSize=512m` | The profile turns tiered compilation off, and Java then reserves only 48 MB for compiled code. Each time the server crosses that store's threshold, Java runs a full collection. |
 | `-XX:MetaspaceSize=512m` | Stops the full collections that the class-metadata threshold otherwise triggers during startup. |
-| `-Xlog:gc:file=/project-zomboid-config/gc.log` | Records every collection in `server-data/gc.log`. |
+| `-Xlog:gc:file=/project-zomboid-config/gc.log` | Records every collection with its cause and pause length. |
 
 The server stops completely during a collection, so players see each pause as a freeze. These are the pauses during drives of about eight minutes.
 
@@ -146,7 +144,7 @@ In play the difference was larger than the boot times suggest. With one player d
 
 ### Warm-up after a restart
 
-Compiled code is not kept between runs. For the first minutes of play after every start, the JIT compiler uses 25 to 50 percent of a core and chunk loading is slower. The only remedy is to restart less often, which is why `tools/mod_update_check.py` restarts the server only when a mod is out of date.
+Compiled code is not kept between runs. For the first minutes of play after every start, the JIT compiler uses 25 to 50 percent of a core and chunk loading is slower. The only remedy is to restart less often.
 
 ## What is pinned
 
@@ -181,6 +179,6 @@ Long freezes show up in `server-data/gc.log` as `Pause Full` lines. The text in 
 
 ## Credits
 
-The container scripts come from [indifferentbroccoli/projectzomboid-server-docker](https://github.com/indifferentbroccoli/projectzomboid-server-docker). The ARM64 launch path, the JVM profiles and the health check come from [vikychoi's ARM64 work](https://github.com/indifferentbroccoli/projectzomboid-server-docker/pull/58) on that project. This repository was modified from that work in December 2026. It replaces Box64 with FEX-Emu, removes the x86-64 and Box64 paths, and adds the JVM settings, the tools and the measurements. The git history holds every author's commits.
+The container scripts come from [indifferentbroccoli/projectzomboid-server-docker](https://github.com/indifferentbroccoli/projectzomboid-server-docker). The ARM64 launch path, the JVM profiles and the health check come from [vikychoi's ARM64 work](https://github.com/indifferentbroccoli/projectzomboid-server-docker/pull/58) on that project. This repository was modified from that work in December 2026. It replaces Box64 with FEX-Emu, removes the x86-64 and Box64 paths, and adds the JVM settings, the tools and the measurements.
 
-Licensed under GPL-3.0, the same license as the projects it is based on. See `LICENSE`.
+Licensed under GPL-3.0. See `LICENSE`.
