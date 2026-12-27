@@ -1,0 +1,20 @@
+---
+services:
+  projectzomboid:
+    image: pz-server-fex:local
+    build:
+      context: .
+      dockerfile: fex/Dockerfile
+    restart: unless-stopped
+    container_name: projectzomboid
+    stop_grace_period: 30s
+    # RCON is not published. The health check and the tools reach it from
+    # inside the container with docker exec, so the port never needs to be open.
+    ports:
+      - 16261:16261/udp
+      - 16262:16262/udp
+    env_file:
+      - .env
+    volumes:
+      - ./server-files:/project-zomboid
+      - ./server-data:/project-zomboid-config
