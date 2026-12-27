@@ -4,7 +4,5 @@ After=docker.service
 
 [Service]
 Type=oneshot
-# The restart must use the same Compose file the server was started with.
-Environment=PZ_COMPOSE_FILE=docker-compose.fex.yml
 # Replace the path with this checkout's location.
 ExecStart=/usr/bin/python3 -I /opt/zomboid-server-arm64/tools/mod_update_check.py

@@ -19,8 +19,6 @@ groupmod -o -g "${PGID}" steam
 
 chown -R steam:steam /project-zomboid /project-zomboid-config /home/steam/
 
-cat /branding
-
 if [ ! -f "/project-zomboid/start-server.sh" ]; then
     LogWarn "start-server.sh not found in server-files, forcing install regardless of UPDATE_ON_START"
     install

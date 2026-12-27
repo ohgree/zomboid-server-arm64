@@ -30,18 +30,5 @@ build_server_args server_args
 
 cd /project-zomboid
 
-arch="$(container_arch)"
-LogAction "Starting server on ${arch}"
-
-case "$arch" in
-    amd64)
-        # Preserve the native launch path used by the existing image.
-        exec ./start-server.sh "${server_args[@]}"
-        ;;
-    arm64)
-        if [ -z "${PZ_EMULATOR:-}" ]; then
-            export PZ_EMULATOR=box64
-        fi
-        exec /home/steam/server/start-box64.sh "${server_args[@]}"
-        ;;
-esac
+LogAction "Starting server"
+exec /home/steam/server/start-fex.sh "${server_args[@]}"

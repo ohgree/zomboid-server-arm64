@@ -24,7 +24,6 @@ ACF = ROOT / "server-files/steamapps/workshop/appworkshop_108600.acf"
 INI = ROOT / "server-data/Server" / (os.environ.get("SERVER_NAME", "pzserver") + ".ini")
 STATE = ROOT / "mod-update-check.state.json"
 CONTAINER = os.environ.get("PZ_CONTAINER", "projectzomboid")
-COMPOSE_FILE = os.environ.get("PZ_COMPOSE_FILE")
 API = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/"
 
 # A mod whose download keeps failing would otherwise restart the server on
@@ -111,8 +110,6 @@ def main():
 
     STATE.write_text(json.dumps({"outdated": outdated, "restarted_at": time.time()}))
     compose = ["docker", "compose", "--project-directory", str(ROOT)]
-    if COMPOSE_FILE:
-        compose += ["-f", str(ROOT / COMPOSE_FILE)]
     stopped = run(compose + ["stop"], 300)
     started = run(compose + ["up", "-d"], 300)
     log(f"stop exit code {stopped.returncode}, start exit code {started.returncode}")

@@ -19,112 +19,79 @@ RUN wget -q \
     && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
       go build -trimpath -ldflags="-s -w" -o /build/rcon-cli ./cmd/gorcon
 
-# Select and verify the self-contained DepotDownloader package for the final
-# image architecture. This stage runs on the build platform because extracting
-# an archive does not require target emulation.
+# Download and verify the native ARM64 DepotDownloader, which fetches the game
+# from Steam. This stage runs on the build platform because extracting an
+# archive does not require target emulation.
 FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS depotdownloader
 
-ARG TARGETARCH
 ARG DEPOT_DOWNLOADER_VERSION="3.4.0"
-ARG DEPOT_DOWNLOADER_SHA256_AMD64="a999dec66b4850fc961bd50366696d23c2d0fad7b18790e6a5647b2f19097a53"
-ARG DEPOT_DOWNLOADER_SHA256_ARM64="d9fb612ccebc1db8eeea3b4045d2221ec70431381393ce908fb72f01d4f9c812"
+ARG DEPOT_DOWNLOADER_SHA256="d9fb612ccebc1db8eeea3b4045d2221ec70431381393ce908fb72f01d4f9c812"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl file unzip \
-    && case "${TARGETARCH}" in \
-      amd64) archive_arch="x64"; archive_sha256="${DEPOT_DOWNLOADER_SHA256_AMD64}"; file_arch="x86-64" ;; \
-      arm64) archive_arch="arm64"; archive_sha256="${DEPOT_DOWNLOADER_SHA256_ARM64}"; file_arch="ARM aarch64" ;; \
-      *) echo "Unsupported target architecture: ${TARGETARCH}" >&2; exit 1 ;; \
-    esac \
     && curl -fL --retry 3 \
-      "https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_${DEPOT_DOWNLOADER_VERSION}/DepotDownloader-linux-${archive_arch}.zip" \
+      "https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_${DEPOT_DOWNLOADER_VERSION}/DepotDownloader-linux-arm64.zip" \
       -o /tmp/depotdownloader.zip \
-    && echo "${archive_sha256}  /tmp/depotdownloader.zip" | sha256sum -c - \
+    && echo "${DEPOT_DOWNLOADER_SHA256}  /tmp/depotdownloader.zip" | sha256sum -c - \
     && mkdir -p /out/depotdownloader \
     && unzip -q /tmp/depotdownloader.zip -d /out/depotdownloader \
     && chmod 0755 /out/depotdownloader/DepotDownloader \
-    && file /out/depotdownloader/DepotDownloader | grep -Fq "${file_arch}"
+    && file /out/depotdownloader/DepotDownloader | grep -Fq "ARM aarch64"
 
-# This stage is reachable only from an arm64 build. It compiles a generic ARM64
-# dynarec and installs the runtime binary, default rc file, and the two x86-64
-# GCC runtime libraries required by Project Zomboid's native JNI libraries.
-FROM --platform=$TARGETPLATFORM debian:bookworm-slim AS box64-builder-arm64
-
-ARG TARGETARCH
-ARG BOX64_COMMIT="15e065ae5dd0207fe4f6cfce565884f68567d64f"
-ARG BOX64_SOURCE_SHA256="01874a88c78d165aaecbde9d57aac2ef25ce19931ed187ae42a9d76b5d6979c6"
-
-RUN test "${TARGETARCH}" = "arm64" \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
-      build-essential \
-      ca-certificates \
-      cmake \
-      curl \
-      python3 \
-    && curl -fL --retry 3 \
-      "https://codeload.github.com/ptitSeb/box64/tar.gz/${BOX64_COMMIT}" \
-      -o /tmp/box64.tar.gz \
-    && echo "${BOX64_SOURCE_SHA256}  /tmp/box64.tar.gz" | sha256sum -c - \
-    && mkdir -p /src /build /opt/box64-root \
-    && tar -xzf /tmp/box64.tar.gz --strip-components=1 -C /src \
-    && cmake -S /src -B /build \
-      -DARM_DYNAREC=ON \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DNOGIT=ON \
-    && cmake --build /build --parallel "$(nproc)" \
-    && install -D -m 0755 /build/box64 /opt/box64-root/usr/local/bin/box64 \
-    && install -D -m 0644 /src/system/box64.box64rc /opt/box64-root/etc/box64.box64rc \
-    && install -D -m 0644 /src/x64lib/libstdc++.so.6 \
-      /opt/box64-root/usr/lib/box64-x86_64-linux-gnu/libstdc++.so.6 \
-    && install -D -m 0644 /src/x64lib/libgcc_s.so.1 \
-      /opt/box64-root/usr/lib/box64-x86_64-linux-gnu/libgcc_s.so.1 \
-    && install -D -m 0644 /src/LICENSE /opt/box64-root/usr/share/doc/box64/LICENSE
-
-# Give the final COPY a real but empty source for amd64. BuildKit prunes the
-# unselected Box64 branch, so amd64 builds do not compile or contain Box64.
-FROM --platform=$TARGETPLATFORM debian:bookworm-slim AS platform-assets-amd64
-RUN mkdir -p /opt/box64-root
-
-FROM box64-builder-arm64 AS platform-assets-arm64
-
-FROM platform-assets-${TARGETARCH} AS platform-assets
-
-# The runtime base resolves naturally to TARGETPLATFORM.
-FROM debian:bookworm-slim
+# linux/arm64 only. The container userspace is native ARM64, and FEX runs
+# nothing but the game's bundled x86-64 JVM.
+#
+# Ubuntu is the base because FEX publishes ARM64 packages for it. The digest
+# is the one the README's measurements were taken on.
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 
 ARG TARGETARCH
 ARG TARGETPLATFORM
 
+# The FEX package source keeps only its newest release and deletes each older
+# one about a day after it is replaced, so an exact version cannot stay
+# installable. Empty installs the newest. A value such as 2612.1-1~n makes the
+# build fail once that version is gone, which is the signal to test again.
+ARG FEX_PACKAGE_VERSION=""
 ENV DEBIAN_FRONTEND=noninteractive
+
+# FEX publishes packages for ARM64 only. Failing here gives a clearer message
+# than the package manager would.
+RUN [ "$(uname -m)" = aarch64 ] \
+    || { echo "This image builds on linux/arm64 only" >&2; exit 1; }
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
       ca-certificates \
       curl \
+      erofs-utils \
       file \
       gettext-base \
+      gpg-agent \
       jq \
-      libgcc-s1 \
-      libicu72 \
-      libssl3 \
-      libstdc++6 \
+      libicu74 \
       procps \
+      software-properties-common \
+      squashfs-tools \
       util-linux \
-      zlib1g \
+    && add-apt-repository -y ppa:fex-emu/fex \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+      "fex-emu-armv8.2${FEX_PACKAGE_VERSION:+=${FEX_PACKAGE_VERSION}}" \
+    && dpkg-query -W -f='Installed ${Package} ${Version}\n' fex-emu-armv8.2 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+# FEX needs an x86-64 root filesystem for the libraries the JVM links against.
+# The downloaded archive is deleted after extraction to keep the image small.
+RUN FEXRootFSFetcher -y -x --force-ui=tty --distro-name ubuntu --distro-version 24.04 \
+    && find /root/.local/share/fex-emu/RootFS -maxdepth 1 -type f -delete \
+    && test -d /root/.local/share/fex-emu/RootFS/Ubuntu_24_04
 
 RUN useradd -m -s /bin/bash steam
 
 COPY --from=rcon-cli-builder /build/rcon-cli /usr/bin/rcon-cli
 COPY --from=depotdownloader /out/depotdownloader /depotdownloader
-COPY --from=platform-assets /opt/box64-root/ /
-
-LABEL maintainer="support@indifferentbroccoli.com" \
-      name="indifferentbroccoli/projectzomboid-server-docker" \
-      github="https://github.com/indifferentbroccoli/projectzomboid-server-docker" \
-      dockerhub="https://hub.docker.com/r/indifferentbroccoli/projectzomboid-server-docker"
 
 ENV HOME=/home/steam \
     CONFIG_DIR=/project-zomboid-config \
@@ -141,22 +108,13 @@ ENV HOME=/home/steam \
     MEMORY_XMX_GB=8 \
     MEMORY_XMS_GB="" \
     VM_ARGS="" \
-    PZ_EMULATOR="" \
     ARM64_JVM_PROFILE=compatibility \
     ARM64_VM_ARGS="" \
-    BOX64_DYNAREC_STRONGMEM=3 \
-    BOX64_DYNAREC_SAFEFLAGS=2 \
-    BOX64_DYNAREC_ALIGNED_ATOMICS=1 \
-    BOX64_DYNAREC_BIGBLOCK=0 \
-    BOX64_DYNAREC_CALLRET=0 \
-    BOX64_JVM=0 \
-    BOX64_SSE42=0 \
-    BOX64_MAXCPU=4 \
+    FEX_ROOTFS=/root/.local/share/fex-emu/RootFS/Ubuntu_24_04 \
     IMAGE_ARCH=${TARGETARCH} \
     IMAGE_PLATFORM=${TARGETPLATFORM}
 
 COPY ./scripts /home/steam/server/
-COPY branding /branding
 
 RUN mkdir -p /project-zomboid /project-zomboid-config \
     && chmod 0755 /home/steam/server/*.sh

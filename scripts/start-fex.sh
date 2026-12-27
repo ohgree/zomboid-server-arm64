@@ -5,7 +5,7 @@ set -Eeuo pipefail
 source "/home/steam/server/functions.sh"
 
 if [ "$(container_arch)" != arm64 ]; then
-    LogError "The FEX launcher is only valid in the linux/arm64 image"
+    LogError "This image runs on linux/arm64 only"
     exit 1
 fi
 
